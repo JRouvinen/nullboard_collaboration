@@ -498,6 +498,35 @@ on it starts no drag while a normal note still does.
 
 ---
 
+## Phase 10 — Groups with sub-tasks — ✅ DONE
+
+Asked for as "make R more like a group function, and give the notes under a group a
+checkbox". R stays as it was (raw look, nothing else); grouping is its own toggle.
+
+- [x] `G` in the note menu makes the note a **group**: a heading the notes under it belong to.
+      Membership is *position*, not a stored parent id - a note belongs to the group above it
+      until the next group or divider. So dragging a note in or out of that range changes
+      hands, and nothing can go stale or dangle.
+- [x] The notes under a group get `.sub`: indented, with a box. Ticking it sets `Note.done`,
+      which strikes the text through and dims it. Optional field in the blob, no
+      `blobVersion` bump; ticks travel in `.nbx` files and through sync like everything else.
+- [x] A divider ends a group's scope (a static section break beats a moving one), a group never
+      belongs to another group, and a heading is never anybody's sub-task.
+- [x] Dragging a group takes its notes along. Not multi-element dragging - the group drags
+      alone and the notes are re-inserted after it on drop (`$(drag.item).after(drag.kids)`),
+      which is one line instead of surgery on `Drag2`'s swap animation. The ghost shows the
+      group only, which is the honest picture: you are moving a heading.
+- [x] `refreshGroups()` re-derives membership on every `saveBoard()` (the DOM is already being
+      scraped there), so toggles, drags and edits all settle the same way before the blob is
+      written.
+
+Verified in `server/e2e.js` step 19 (6 checks), including a **real drag** driven over CDP
+(mouse press, 500 ms prime, six moves, release): the notes under a group are its own, a
+divider ends the group, a tick is saved as `done`, and after dragging the group to the bottom
+of the list the three notes are still together and still in order.
+
+---
+
 ## Dropped — do not re-add
 
 Costed in the previous plan, worthless at this cadence:

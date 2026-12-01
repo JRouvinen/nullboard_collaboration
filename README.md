@@ -59,6 +59,12 @@ Notes can also be set to look a bit different. This is useful for partitioning l
 
 ![Raw notes](images/nullboard-raw-notes.gif)
 
+**Groups** are the moving version of that: press **G** in a note's menu and the note becomes a
+heading that the notes under it belong to. They are indented and get a box you can tick, and
+when you drag the group the notes come with it - so "Ship the release" keeps its three
+sub-tasks, in order, wherever you put it. A group owns the notes below it until the next group
+or divider, so dragging a note in or out of that range is all it takes to change hands.
+
 **Dividers** do that with a firmer hand: press **D** in a note's `≡` menu and the note stops
 being a card and becomes a section heading - a line across the list with the note's own text
 as its label. A divider cannot be dragged, so the sections stay put while notes move around
