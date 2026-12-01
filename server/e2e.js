@@ -936,6 +936,59 @@ async function main()
 		check(await cdp.eval(`$('.wrap .board > .head .due').text()`) == '',
 			'the main page export button clears it again',
 			await cdp.eval(`$('.wrap .board > .head .due').text()`));
+
+		/*
+		 *	a divider is a section heading inside a list: it reads like a heading, it saves,
+		 *	and it does not move. Notes around it still do.
+		 */
+		console.log('\n18. dividers inside a list');
+
+		await cdp.eval(`
+			(function(){
+				var $l = $('.wrap .board .list').first();
+				addNote($l);
+				var $n = $l.find('.note').last();
+				$n.find('.text').click();
+				$n.find('.edit').val('Waiting on legal');
+				stopEditing($n.find('.edit'), false, false);
+				$n.find('.ops .div-note').click();
+			})()
+		`);
+
+		check(await cdp.eval(`$('.wrap .board .note.divider').length`) == 1, 'a note can become a divider');
+		check(await cdp.eval(`$('.wrap .board .note.divider .text').text()`) == 'Waiting on legal',
+			'and keeps its text as the heading', await cdp.eval(`$('.wrap .board .note.divider .text').text()`));
+
+		const savedDiv = await cdp.eval(`
+			(function(){
+				var b = NB.storage.loadBoard(NB.board.id, null);
+				var notes = b.lists[0].notes;
+				return notes[notes.length - 1].div;
+			})()
+		`);
+
+		check(savedDiv === true, 'the divider is saved with the board', savedDiv);
+
+		await cdp.eval(`openBoard(NB.board.id)`);
+		check(await cdp.eval(`$('.wrap .board .note.divider').length`) == 1,
+			'and comes back as a divider when the board is reopened');
+
+		await cdp.eval(`
+			NB.noteDrag.item = null;
+			$('.wrap .board .note.divider .text').first().trigger('mousedown');
+		`);
+
+		check(await cdp.eval('NB.noteDrag.item') === null, 'a divider does not start a drag');
+
+		await cdp.eval(`
+			NB.noteDrag.item = null;
+			$('.wrap .board .note:not(.divider) .text').first().trigger('mousedown');
+		`);
+
+		const primed = await cdp.eval('!! NB.noteDrag.item');
+		check(primed, 'a normal note still does', primed);
+
+		await cdp.eval('NB.noteDrag.end()');
 	}
 	finally
 	{

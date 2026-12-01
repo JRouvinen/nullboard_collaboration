@@ -476,6 +476,28 @@ board.
 
 ---
 
+## Phase 9 — Dividers inside a list — ✅ DONE
+
+Asked for after the file-drop workflow settled: "sub-lists" inside a list, as dividers that
+cannot be moved around.
+
+- [x] A note gains `div`. Press **D** in the note's menu and it renders as a section heading -
+      a rule across the list with the note's text as the label - instead of a card. Optional
+      field, no `blobVersion` bump: old boards load unchanged, dividers travel in `.nbx` files
+      and through sync, and attribution works on them like any note.
+- [x] Dividers do not drag: drag is primed from `mousedown` on a note's `.text`, and the
+      delegate is now `.note:not(.divider) .text`. Notes still move *around* a divider, which
+      is the point - the sections stay, the work underneath them moves.
+- [x] Re-use over new machinery: no new element, no new list type, no per-divider id. A
+      divider is a note that looks different and does not drag, exactly like `raw` and
+      `collapsed` already were - so save/render/import/conflict needed one line each.
+
+Verified in `server/e2e.js` step 18 (6 checks): a note becomes a divider and keeps its text;
+it is saved with the board; it comes back as a divider when the board is reopened; a mousedown
+on it starts no drag while a normal note still does.
+
+---
+
 ## Dropped — do not re-add
 
 Costed in the previous plan, worthless at this cadence:

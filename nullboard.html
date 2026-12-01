@@ -545,6 +545,35 @@
 		min-height: calc( var(--lh) * 1px );
 	}
 
+	/*
+	 *	a divider: a section heading inside a list, not a card. It does not drag - notes
+	 *	flow around it, so a list can keep its sections while the notes move.
+	 */
+	.board .note.divider {
+		background: transparent;
+		box-shadow: none;
+		margin-top: 12px;
+		padding: 5px 0 0;
+		border-top: 1px solid currentColor;
+		opacity: 0.55;
+	}
+
+	.board .note.divider .text,
+	.board .note.divider .edit {
+		padding: 0;
+		font-weight: 500;
+		min-height: 0;
+	}
+
+	.board .note.divider .text:empty::after {
+		content: '(divider)';
+		opacity: 0.5;
+	}
+
+	.theme-dark .board .note.divider {
+		background: transparent;
+	}
+
 	/***/
 	.board .head .text a,
 	.board .note .text a {
@@ -1852,6 +1881,7 @@
 				<div class=bulk>
 					<a href=# class='del-note warn'>X</a>
 					<a href=# class='raw-note'>R</a>
+					<a href=# class='div-note'>D</a>
 					<a href=# class='collapse'>_</a>
 				</div>
 			</div>
@@ -2988,6 +3018,7 @@
 		this.text = text;
 		this.raw  = false;
 		this.min  = false;
+		this.div  = false;          // a section heading in the list, not a draggable note
 		this.by   = '';             // who last changed the text
 		this.at   = 0;              // when, ms
 	}
@@ -4639,6 +4670,7 @@
 				var n = l.addNote( getText($note.find('.text')) );
 				n.raw = $note.hasClass('raw');
 				n.min = $note.hasClass('collapsed');
+				n.div = $note.hasClass('divider');
 				n.by  = $note.attr('_by') || '';
 				n.at  = +($note.attr('_at') || 0) || 0;
 			});
@@ -4762,6 +4794,7 @@
 				setText( $n.find('.text'), n.text );
 				if (n.raw) $n.addClass('raw');
 				if (n.min) $n.addClass('collapsed');
+				if (n.div) $n.addClass('divider');
 				setItemBy($n, n.by, n.at);
 				$l_notes.append($n);
 			});
@@ -6388,6 +6421,12 @@
 		return false;
 	});
 
+	$('.wrap').on('click', '.board .div-note', function(){
+		$(this).closest('.note').toggleClass('divider');
+		saveBoard();
+		return false;
+	});
+
 	$('.wrap').on('click', '.board .raw-note', function(){
 		$(this).closest('.note').toggleClass('raw');
 		saveBoard();
@@ -6401,7 +6440,7 @@
 	});
 
 	//
-	$('.wrap').on('mousedown', '.board .note .text', function(ev){
+	$('.wrap').on('mousedown', '.board .note:not(.divider) .text', function(ev){
 		NB.noteDrag.prime(this.parentNode, ev);
 	});
 
@@ -6628,7 +6667,7 @@
 	var NB =
 	{
 		codeVersion: 20231105,
-		version: '0.8.0',                  // this fork, shown next to the logo
+		version: '0.9.0',                  // this fork, shown next to the logo
 		blobVersion: 20190412, // board blob format in Storage
 		board: null,
 		storage: null,

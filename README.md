@@ -59,6 +59,12 @@ Notes can also be set to look a bit different. This is useful for partitioning l
 
 ![Raw notes](images/nullboard-raw-notes.gif)
 
+**Dividers** do that with a firmer hand: press **D** in a note's `≡` menu and the note stops
+being a card and becomes a section heading - a line across the list with the note's own text
+as its label. A divider cannot be dragged, so the sections stay put while notes move around
+them; press **D** again to turn it back into a note. Dividers are saved with the board and
+travel in `.nbx` files and through sync like any other note (this fork only).
+
 Links starting with https:// and http:// are recognized. They will "pulse" on mouse hover and can be opened via the right-click menu.
 
 ![Links on hover](images/nullboard-links-on-hover.gif)
