@@ -387,6 +387,26 @@
 		pointer-events: none;
 	}
 
+	/* "nobody else can see this yet" - saved after the last export, not pushed either */
+	.board > .head .due {
+		padding: 0 22px 2px 5px;
+		text-align: right;
+		font-size: calc(10rem / 11);
+		line-height: calc(13 / 10);
+		color: #b36b00;
+		white-space: pre;
+		overflow: hidden;
+		pointer-events: none;
+	}
+
+	.board > .head .due:empty {
+		display: none;
+	}
+
+	.theme-dark .board > .head .due {
+		color: #d99b3c;
+	}
+
 	.board > .head .by:empty {
 		display: none;
 	}
@@ -715,6 +735,37 @@
 
 	.note-dragster a {
 		color: #000;
+	}
+
+	/***/
+	/* the two things you do without the config menu */
+	.exchange {
+		position: fixed;
+		bottom: 0;
+		right: 10px;
+		padding: 5px 10px;
+		z-index: 3;
+		opacity: 0.5;
+		background: #f8f9fb;
+		font-size: calc(11rem / 11);
+		line-height: calc(15 / 11);
+		border-radius: 2px 2px 0 0;
+	}
+
+	.exchange:hover {
+		opacity: 1;
+	}
+
+	.exchange a {
+		color: inherit;
+	}
+
+	.exchange a + a {
+		margin-left: 12px;
+	}
+
+	.theme-dark .exchange {
+		background: #17171a;
 	}
 
 	/***/
@@ -1744,6 +1795,11 @@
 	<div class=wrap>
 	</div>
 
+	<div class='exchange no-user-select'>
+		<a href=# class=exp-boards>Export boards</a>
+		<a href=# class=imp-boards>Import boards</a>
+	</div>
+
 	<div class=overlay>
 	</div>
 
@@ -1754,6 +1810,7 @@
 				<div class=text></div>
 				<input class=edit spellcheck=false placeholder='Name of the board'>
 				<div class=by></div>
+				<div class=due></div>
 				<div class=menu>
 					<a href=# class=teaser>&equiv;</a>
 					<div class=bulk>
@@ -2048,6 +2105,7 @@
 		this.serverRev = 0;                 // revision on the sync server, 0 = never pushed
 		this.serverWho = '';                // who last saved it on the server
 		this.serverUpdated = 0;             // when, ms
+		this.sharedAt = 0;                  // when the team last got a copy (export/import), ms
 	}
 
 	class Storage
@@ -2158,6 +2216,22 @@
 		getBoardIndex()
 		{
 			return this.boardIndex;
+		}
+
+		/*
+		 *	the team has this version now - set on export and on import, so a board saved
+		 *	afterwards can say it is only on this machine
+		 */
+		markShared(board_id)
+		{
+			var meta = this.boardIndex.get(board_id);
+
+			if (! meta)
+				return;
+
+			meta.sharedAt = +new Date();
+
+			this.setJson('board.' + board_id + '.meta', meta);
 		}
 
 		saveBoard(board)
@@ -3911,6 +3985,8 @@
 			$s.find('.status input').val(this.status == 'off' ? 'off' : (this.detail || this.status));
 			$s.find('.title u').text(warn ? '!' : (this.dirty.size ? '\u2022' : ''));
 			$s.find('.sync-resolve').css('display', this.conflicts.length ? 'block' : 'none');
+
+			if (typeof updateDue == 'function') updateDue();	// a push may have just shared it
 		}
 	}
 
@@ -4575,6 +4651,7 @@
 		NB.board = board;
 
 		setItemBy($board, board.by, board.at);
+		updateDue();
 
 		if (NB.sync)
 			NB.sync.touch(board.id);
@@ -4704,6 +4781,7 @@
 		updateUndoRedo();
 		updateBoardIndex();
 		setupListScrolling();
+		updateDue();
 	}
 
 	/*
@@ -4750,6 +4828,9 @@
 		demo.id = +new Date();
 		demo.revision = 0;
 
+		// the how-to board is not team data: remember it so an export can leave it at home
+		NB.poke('demoBoard', demo.id);
+
 		NB.storage.saveBoard(demo);
 		NB.storage.setActiveBoard(demo.id);
 
@@ -4762,7 +4843,7 @@
 	/*
 	 *	all boards in one file. In a team folder that is one file per person, so the name says
 	 *	who dropped it and when - no file overwrites another. One board on its own is exported
-	 *	from the board menu.
+	 *	from the board menu. The how-to board is not team data and stays at home.
 	 */
 	function exportBoard()
 	{
@@ -4783,8 +4864,17 @@
 
 		var all = [];
 
+		var conf = NB.storage.getConfig();
+
 		NB.storage.getBoardIndex().forEach(function(meta, board_id){
-			all.push( NB.storage.loadBoard(board_id, null) );
+			var board = NB.storage.loadBoard(board_id, null);
+
+			// the how-to board is not team data, unless somebody made it their own
+			var demo = ! board || (! board.at &&
+				(board.id == conf.demoBoard || board.title == 'Welcome to Nullboard'));
+
+			if (! demo)
+				all.push(board);
 		});
 
 		var who = (NB.who() || 'unnamed').replace(/[^A-Za-z0-9._-]+/g, '-');
@@ -4796,6 +4886,18 @@
 
 		return { blob: 'data:application/octet-stream,' + encodeURIComponent(JSON.stringify(all)),
 		         file: `nullboard-${who}-${stamp}.nbx` };
+	}
+
+	function exportBoards()
+	{
+		var pack = exportBoard();
+
+		$('<a>').attr({ href: pack.blob, download: pack.file })[0].click();
+
+		// whatever it carried, the team has it now as of now
+		NB.storage.getBoardIndex().forEach(function(meta, id){ NB.storage.markShared(id); });
+
+		updateDue();
 	}
 
 	function checkImport(foo)
@@ -4908,6 +5010,8 @@
 				alert(`Failed to save board ${board.id}. Import failed.`);
 				return false;
 			}
+
+			NB.storage.markShared(board.id);	// it came from the team, the team has it
 
 			if (NB.sync && NB.sync.enabled) // otherwise an imported board sits local-only until edited
 				NB.sync.touch(board.id);
@@ -5448,6 +5552,27 @@
 		{
 			$item.attr('title', by ? `last edit by ${by}${at ? ', ' + relTime(at) : ''}` : '');
 		}
+	}
+
+	/*
+	 *	nobody else can see the open board yet: saved after the last export, and not pushed to
+	 *	the shared copy either. Says so under the board title.
+	 */
+	function updateDue()
+	{
+		var $due = $('.wrap .board > .head .due');
+
+		if (! $due.length || ! NB.board)
+			return;
+
+		var meta   = NB.storage.getBoardIndex().get(NB.board.id);
+		var at     = NB.board.at || 0;
+		var synced = !!(meta && meta.serverRev && meta.serverRev >= meta.current);
+		var shared = synced || (meta && (meta.sharedAt || 0) >= at);
+
+		$due.text(at && ! shared
+			? ((NB.sync && NB.sync.enabled) ? 'not synced yet' : 'not exported yet')
+			: '');
 	}
 
 	function removeTextSelection()
@@ -6334,11 +6459,14 @@
 			importBoards(texts);
 	});
 
-	$('.config .exp-board').on('click', function(){
-		var pack = exportBoard();
-		$(this).attr('href', pack.blob);
-		$(this).attr('download', pack.file);
-		return true;
+	$('.config .exp-board, .exchange .exp-boards').on('click', function(){
+		exportBoards();
+		return false;
+	});
+
+	$('.exchange .imp-boards').on('click', function(){
+		$('.config .imp-board-select').click();
+		return false;
 	});
 
 	$('.config .auto-backup').on('click', function(){
@@ -6500,7 +6628,7 @@
 	var NB =
 	{
 		codeVersion: 20231105,
-		version: '0.7.0',                  // this fork, shown next to the logo
+		version: '0.8.0',                  // this fork, shown next to the logo
 		blobVersion: 20190412, // board blob format in Storage
 		board: null,
 		storage: null,

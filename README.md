@@ -145,7 +145,14 @@ Some work machines refuse the folder picker outright - **Choose shared folder...
 and no amount of clicking fixes it, because a policy is saying no. For those machines the
 team can work off plain files in the same shared folder, no picking required:
 
-1. **Export all boards...** (config menu) writes one file, `nullboard-<your name>-<date>-<time>.nbx`.
+**Export boards** and **Import boards** sit in the bottom-right corner of the page, so the
+daily drop needs no menu at all (the config menu has the same two). A board saved after the
+last export says `not exported yet` under its title until the file exists; with a folder or a
+server configured the same line says `not synced yet` while an edit is still only here. The
+**Welcome to Nullboard** how-to board is never exported - unless you edit it, in which case it
+has become a board of yours.
+
+1. **Export all boards** writes one file, `nullboard-<your name>-<date>-<time>.nbx`.
    If this browser has no name stored (a wiped profile) it asks for one first, because the
    name is how the team tells whose drop it is.
 2. Save it into the team folder, e.g. `Z:\team boards\`. The name and the time in it mean

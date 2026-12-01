@@ -453,7 +453,21 @@ writes and reads `.nbx` files without complaint, so the team folder becomes a fi
       "export only my boards". All three are wants, not needs; the merge rule already makes
       repeated full-set exports harmless.
 
-Verified in `server/e2e.js` step 16 (11 checks): the file is named after who dropped it and
+Follow-up adjustments, asked for straight after the first office run:
+
+- [x] The **Welcome to Nullboard** how-to board is not exported. It is remembered in
+      `conf.demoBoard` and skipped while it is untouched (`at` still 0), so a copy that
+      somebody has actually edited becomes a board of theirs and is exported like any other.
+      A blob flag was the first try and leaked into every board through
+      `Object.assign(new Board(), NB.board)` - no flags, no leak.
+- [x] **Export boards** / **Import boards** in the bottom-right corner of the page, same
+      handlers as the config menu, so the daily drop is one click without opening anything.
+- [x] A promise-on-screen: `not exported yet` (or `not synced yet` in folder/server mode)
+      under the board title while the open board is not in anybody else's hands. Backed by
+      `meta.sharedAt`, set on every export and on every import, compared with `board.at`.
+      Not a nag - it disappears the moment a file is written or a push lands.
+
+Verified in `server/e2e.js` step 16 and 17 (16 checks): the file is named after who dropped it and
 when and carries every board; a board from a file we never had is imported with its notes; an
 older copy does not overwrite the local board and says `Nothing to import`; a newer copy does
 replace it; the same board in two files resolves to the newer one; picking two files in the

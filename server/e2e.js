@@ -791,7 +791,15 @@ async function main()
 
 		check(/^nullboard-alice-\d{4}-\d\d-\d\d-\d{4}\.nbx$/.test(drop1.file),
 			'the file is named after who dropped it and when', drop1.file);
-		check(dropped.length == indexSize, 'and carries every board', `${dropped.length} of ${indexSize}`);
+		const demos = await cdp.eval(`
+			[...NB.storage.getBoardIndex().keys()].filter(function(id){
+				var b = NB.storage.loadBoard(id, null);
+				return ! b || (! b.at && (b.id == NB.storage.getConfig().demoBoard || b.title == 'Welcome to Nullboard'));
+			}).length
+		`);
+
+		check(dropped.length == indexSize - demos, 'carries every board', `${dropped.length} of ${indexSize}, ${demos} how-to`);
+		check(! dropped.some(b => b.title == 'Welcome to Nullboard'), 'but not the how-to board');
 
 		// a browser whose storage was wiped has no name left - the file name still matters
 		await cdp.eval(`
@@ -890,6 +898,44 @@ async function main()
 			await cdp.eval('NB.storage.getBoardIndex().size'));
 		check(/Nothing to import/.test(await cdp.eval('window.__lastAlert || ""')),
 			'and does not roll back the newer copies it already had', await cdp.eval('window.__lastAlert'));
+
+		/*
+		 *	with no folder and no server, a save that nobody has a file of yet is the one thing
+		 *	worth saying out loud on the board itself.
+		 */
+		console.log('\n17. is this board shared yet');
+
+		check(await cdp.eval(`$('.exchange .exp-boards').length == 1 && $('.exchange .imp-boards').length == 1`),
+			'export and import sit on the main page');
+
+		await cdp.eval(`
+			NB.sync.stop();
+			var c = NB.storage.getConfig().sync;
+			c.folder = ''; c.base = ''; c.auth = '';
+			NB.storage.saveConfig();
+			NB.sync.updateStatus();
+		`);
+
+		await cdp.eval(`
+			(function(){
+				var $l = $('.wrap .board .list').first();
+				addNote($l);
+				var $n = $l.find('.note').last();
+				$n.find('.text').click();
+				$n.find('.edit').val('nobody has seen this');
+				stopEditing($n.find('.edit'), false, false);
+			})()
+		`);
+
+		const dueText = await cdp.eval(`$('.wrap .board > .head .due').text()`);
+
+		check(dueText == 'not exported yet', 'an edit nobody has a copy of says so on the board', dueText);
+
+		await cdp.eval(`$('.exchange .exp-boards').click()`);
+
+		check(await cdp.eval(`$('.wrap .board > .head .due').text()`) == '',
+			'the main page export button clears it again',
+			await cdp.eval(`$('.wrap .board > .head .due').text()`));
 	}
 	finally
 	{
