@@ -574,6 +574,77 @@
 		background: transparent;
 	}
 
+	/*
+	 *	a group: the notes under it belong to it and travel with it when it moves, so it
+	 *	reads as their parent - a rule under the label, no card, and never faded.
+	 */
+	.board .note.group {
+		background: transparent;
+		box-shadow: none;
+		margin-top: 12px;
+		padding: 0 0 4px;
+		border-bottom: 1px solid currentColor;
+		font-weight: 500;
+	}
+
+	.board .note.group .text,
+	.board .note.group .edit {
+		padding: 0;
+		min-height: 0;
+	}
+
+	.theme-dark .board .note.group {
+		background: transparent;
+	}
+
+	/* the notes under a group: indented, with a box to tick */
+	.board .note.sub .text,
+	.board .note.sub .edit {
+		padding-left: 26px;
+	}
+
+	.board .note .chk {
+		display: none;
+	}
+
+	.board .note.sub .chk {
+		display: block;
+		position: absolute;
+		left: 8px;
+		top: 7px;
+		width: 10px;
+		height: 10px;
+		border: 1px solid #0004;
+		border-radius: 2px;
+		cursor: pointer;
+	}
+
+	.board .note.sub .chk:hover {
+		border-color: #0008;
+	}
+
+	.board .note.sub.done .chk::after {
+		content: '\2713';
+		display: block;
+		margin-top: -2px;
+		font-size: 11px;
+		line-height: 11px;
+		text-align: center;
+	}
+
+	.board .note.sub.done .text {
+		opacity: 0.45;
+		text-decoration: line-through;
+	}
+
+	.theme-dark .board .note.sub .chk {
+		border-color: #fff5;
+	}
+
+	.theme-dark .board .note.sub .chk:hover {
+		border-color: #fff9;
+	}
+
 	/***/
 	.board .head .text a,
 	.board .note .text a {
@@ -1881,10 +1952,12 @@
 				<div class=bulk>
 					<a href=# class='del-note warn'>X</a>
 					<a href=# class='raw-note'>R</a>
+					<a href=# class='grp-note'>G</a>
 					<a href=# class='div-note'>D</a>
 					<a href=# class='collapse'>_</a>
 				</div>
 			</div>
+			<div class=chk></div>
 			<div class=text> </div>
 			<textarea class=edit spellcheck=false></textarea>
 		</div>
@@ -3019,6 +3092,8 @@
 		this.raw  = false;
 		this.min  = false;
 		this.div  = false;          // a section heading in the list, not a draggable note
+		this.grp  = false;          // a group: the notes under it go where it goes
+		this.done = false;          // a note under a group, ticked off
 		this.by   = '';             // who last changed the text
 		this.at   = 0;              // when, ms
 	}
@@ -4651,12 +4726,36 @@
 		$('.wrap .board .head .text').click();
 	}
 
+	/*
+	 *	who belongs to which group: the notes after a group, up to the next group or divider.
+	 *	Position is the only truth here, so it is worked out again whenever the board is saved
+	 *	- a note dragged in or out of a group changes hands without anything being stored.
+	 */
+	function refreshGroups($list)
+	{
+		var in_group = false;
+
+		$list.find('.notes .note').each(function(){
+			var $n = $(this);
+
+			if ($n.hasClass('group') || $n.hasClass('divider'))
+			{
+				$n.removeClass('sub');		// a heading is nobody's sub-task
+				in_group = $n.hasClass('group');
+			}
+			else
+				$n.toggleClass('sub', in_group);
+		});
+	}
+
 	function saveBoard()
 	{
 		var $board = $('.wrap .board');
 		var board = Object.assign(new Board(), NB.board); // id, revision & title
 
 		board.lists = [];
+
+		$board.find('.list').each(function(){ refreshGroups($(this)); });
 
 		$board.find('.list').each(function(){
 			var $list = $(this);
@@ -4670,7 +4769,9 @@
 				var n = l.addNote( getText($note.find('.text')) );
 				n.raw = $note.hasClass('raw');
 				n.min = $note.hasClass('collapsed');
-				n.div = $note.hasClass('divider');
+				n.div  = $note.hasClass('divider');
+				n.grp  = $note.hasClass('group');
+				n.done = $note.hasClass('done');
 				n.by  = $note.attr('_by') || '';
 				n.at  = +($note.attr('_at') || 0) || 0;
 			});
@@ -4785,6 +4886,7 @@
 
 			var $l = $ldiv.clone();
 			var $l_notes = $l.find('.notes');
+			var in_group = false;		// a group owns the notes until the next group or divider
 
 			setText( $l.find('.head .text'), list.title );
 			setItemBy($l, list.by, list.at);
@@ -4794,7 +4896,22 @@
 				setText( $n.find('.text'), n.text );
 				if (n.raw) $n.addClass('raw');
 				if (n.min) $n.addClass('collapsed');
-				if (n.div) $n.addClass('divider');
+				if (n.done) $n.addClass('done');
+
+				if (n.grp)
+				{
+					$n.addClass('group');
+					in_group = true;
+				}
+				else
+				if (n.div)
+				{
+					$n.addClass('divider');
+					in_group = false;
+				}
+				else
+				if (in_group)
+					$n.addClass('sub');
 				setItemBy($n, n.by, n.at);
 				$l_notes.append($n);
 			});
@@ -5906,6 +6023,11 @@
 			{
 				var $drag = drag.$drag;
 
+				// a group goes nowhere without the notes under it
+				drag.kids = $note.hasClass('group')
+					? $note.nextUntil('.note.group, .note.divider')
+					: $();
+
 				if ($note.hasClass('collapsed'))
 					$drag.addClass('collapsed');
 
@@ -5918,6 +6040,12 @@
 			}
 			else
 			{
+				if (drag.kids && drag.kids.length)
+				{
+					$(drag.item).after(drag.kids);
+					drag.kids = $();
+				}
+
 				if (this.org_loc != noteLocation($note))
 					saveBoard();
 			}
@@ -6421,8 +6549,20 @@
 		return false;
 	});
 
+	$('.wrap').on('click', '.board .grp-note', function(){
+		$(this).closest('.note').toggleClass('group');
+		saveBoard();
+		return false;
+	});
+
 	$('.wrap').on('click', '.board .div-note', function(){
 		$(this).closest('.note').toggleClass('divider');
+		saveBoard();
+		return false;
+	});
+
+	$('.wrap').on('click', '.board .note .chk', function(){
+		$(this).closest('.note').toggleClass('done');
 		saveBoard();
 		return false;
 	});
@@ -6667,7 +6807,7 @@
 	var NB =
 	{
 		codeVersion: 20231105,
-		version: '0.9.0',                  // this fork, shown next to the logo
+		version: '0.10.0',                  // this fork, shown next to the logo
 		blobVersion: 20190412, // board blob format in Storage
 		board: null,
 		storage: null,

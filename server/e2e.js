@@ -989,6 +989,121 @@ async function main()
 		check(primed, 'a normal note still does', primed);
 
 		await cdp.eval('NB.noteDrag.end()');
+
+		/*
+		 *	a group is a note with children: the notes under it belong to it, tick off as
+		 *	sub-tasks, and travel with it when it is dragged.
+		 */
+		console.log('\n19. groups with things to tick off');
+
+		const addAndLabel = async (text) => cdp.eval(`
+			(function(){
+				var $l = $('.wrap .board .list').last();
+				addNote($l);
+				var $n = $l.find('.note').last();
+				$n.find('.text').click();
+				$n.find('.edit').val(${JSON.stringify(text)});
+				stopEditing($n.find('.edit'), false, false);
+				return $n.find('.text').attr('_text');
+			})()
+		`);
+
+		await addAndLabel('Shipping the release');
+		await addAndLabel('book the carrier');
+		await addAndLabel('print the labels');
+
+		await cdp.eval(`
+			$('.wrap .board .list').last().find('.note').filter(function(){
+				return $(this).find('.text').attr('_text') == 'Shipping the release';
+			}).find('.ops .grp-note').click();
+		`);
+
+		const subTexts = () => cdp.eval(`
+			$('.wrap .board .list').last().find('.note.sub .text').map(function(){
+				return $(this).attr('_text');
+			}).get().join(' | ')
+		`);
+
+		check(await subTexts() == 'book the carrier | print the labels',
+			'the notes under a group belong to it', await subTexts());
+
+		// a divider ends the group, so what comes after it is nobody's sub-task
+		await addAndLabel('Later, separately');
+		await cdp.eval(`
+			$('.wrap .board .list').last().find('.note').last().find('.ops .div-note').click();
+			${JSON.stringify('x')};
+		`);
+		await addAndLabel('after the divider');
+
+		check(await subTexts() == 'book the carrier | print the labels',
+			'a divider ends the group', await subTexts());
+
+		// tick one off
+		await cdp.eval(`
+			$('.wrap .board .list').last().find('.note.sub').first().find('.chk').click();
+		`);
+
+		check(await cdp.eval(`$('.wrap .board .list').last().find('.note.done').length`) == 1,
+			'a note under a group can be ticked off');
+
+		const doneSaved = await cdp.eval(`
+			(function(){
+				var b = NB.storage.loadBoard(NB.board.id, null);
+				var l = b.lists[b.lists.length - 1];
+				return l.notes.filter(function(n){ return n.done; }).map(function(n){ return n.text; }).join(',');
+			})()
+		`);
+
+		check(doneSaved == 'book the carrier', 'and the tick is saved with the board', doneSaved);
+
+		// now drag the group down past the last note: its notes must come along
+		const beforeDrag = await cdp.eval(`
+			$('.wrap .board .list').last().find('.note .text').map(function(){
+				return $(this).attr('_text');
+			}).get().join(' | ')
+		`);
+
+		const from = await cdp.eval(`
+			(function(){
+				var $g = $('.wrap .board .list').last().find('.note.group').first();
+				var r = $g[0].getBoundingClientRect();
+				return { x: r.left + 40, y: r.top + 6 };
+			})()
+		`);
+
+		const to = await cdp.eval(`
+			(function(){
+				var r = $('.wrap .board .list').last().find('.note').last()[0].getBoundingClientRect();
+				return { x: r.left + 40, y: r.bottom - 3 };
+			})()
+		`);
+
+		const mouse = (type, p) => cdp.send('Input.dispatchMouseEvent',
+			{ type, x: Math.round(p.x), y: Math.round(p.y), button: 'left', clickCount: 1 });
+
+		await mouse('mouseMoved', from);
+		await mouse('mousePressed', from);
+		await sleep(800);		// the prime delay is 500ms
+
+		for (let i = 1; i <= 6; i++)
+		{
+			await mouse('mouseMoved', { x: from.x + (to.x - from.x) * i / 6, y: from.y + (to.y - from.y) * i / 6 });
+			await sleep(60);
+		}
+
+		await sleep(400);
+		await mouse('mouseReleased', to);
+		await sleep(600);
+
+		const afterDrag = await cdp.eval(`
+			$('.wrap .board .list').last().find('.note .text').map(function(){
+				return $(this).attr('_text');
+			}).get().join(' | ')
+		`);
+
+		check(afterDrag != beforeDrag, 'dragging a group moves it', `${beforeDrag} -> ${afterDrag}`);
+		check(/(Shipping the release \| book the carrier \| print the labels)$/.test(afterDrag),
+			'and takes the notes under it along', afterDrag);
 	}
 	finally
 	{
